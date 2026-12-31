@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { createHealthMonitor } from "./healthMonitor.js";
 
+const UP = { healthy: true, unavailableModels: [] };
+const DOWN = { healthy: false, unavailableModels: [] };
+
 describe("createHealthMonitor", () => {
   it("reports unhealthy providers after refresh, treating throws as unhealthy", async () => {
     const monitor = createHealthMonitor({
       providers: [
-        { name: "a", health: async () => true },
-        { name: "b", health: async () => false },
+        { name: "a", health: async () => UP },
+        { name: "b", health: async () => DOWN },
         { name: "c", health: async () => { throw new Error("boom"); } },
       ],
     });
@@ -22,7 +25,7 @@ describe("createHealthMonitor", () => {
     const monitor = createHealthMonitor({
       ttlMs: 100,
       now: () => clock,
-      providers: [{ name: "a", health: async () => (++calls, true) }],
+      providers: [{ name: "a", health: async () => (++calls, UP) }],
     });
 
     await Promise.all([monitor.refresh(), monitor.refresh()]);

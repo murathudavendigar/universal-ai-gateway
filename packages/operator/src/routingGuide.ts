@@ -1,4 +1,5 @@
-import type { TaskType } from "@uag/core";
+import { Router, type RoutePlan, type TaskType } from "@uag/core";
+import { MODEL_LABELS, NVIDIA_MODELS, OPENROUTER_MODELS } from "@uag/sdk/models";
 
 /** Task types the router knows about (MCP may expose a subset on delegate_task). */
 export const ROUTABLE_TASK_TYPES: TaskType[] = [
@@ -9,9 +10,28 @@ export const ROUTABLE_TASK_TYPES: TaskType[] = [
   "review",
 ];
 
+const defaultRouter = new Router();
+
+const labels: Readonly<Record<string, string>> = MODEL_LABELS;
+
+function chainIds(task: TaskType): string[] {
+  return defaultRouter.route({ task }).map((plan) => `${plan.providerId}:${plan.model}`);
+}
+
+function chainLabels(task: TaskType): string {
+  return defaultRouter
+    .route({ task })
+    .map((plan: RoutePlan) => labels[plan.model] ?? plan.model)
+    .join(" → ");
+}
+
+const DEFAULT_CHAINS = Object.fromEntries(
+  ROUTABLE_TASK_TYPES.map((task) => [task, chainIds(task)])
+) as Record<TaskType, string[]>;
+
 /**
  * Human/agent-facing guidance embedded in MCP tool descriptions and list_routing.
- * Keep in sync with packages/core/src/router.ts.
+ * Chains and model names are read from the router, so they cannot drift from it.
  */
 export const ROUTING_GUIDANCE = {
   intent_choice: {
@@ -20,52 +40,34 @@ export const ROUTING_GUIDANCE = {
     reasoning:
       "Analysis, comparisons, trade-offs, debugging hypotheses, math — no file edits required.",
   },
-  default_chains: {
-    coding: [
-      "openrouter:openai/gpt-oss-120b",
-      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
-      "nvidia:nvidia/nemotron-3-super-120b-a12b",
-    ],
-    reasoning: [
-      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
-      "nvidia:nvidia/nemotron-3-super-120b-a12b",
-      "openrouter:openai/gpt-oss-120b",
-    ],
-    documentation: [
-      "openrouter:openai/gpt-oss-120b",
-      "nvidia:nvidia/nemotron-3-super-120b-a12b",
-    ],
-    review: [
-      "nvidia:nvidia/nemotron-3-super-120b-a12b",
-      "openrouter:openai/gpt-oss-120b",
-      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
-    ],
-    chat: [
-      "nvidia:nvidia/nemotron-3-super-120b-a12b",
-      "openrouter:openai/gpt-oss-120b",
-      "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
-    ],
-  },
+  default_chains: DEFAULT_CHAINS,
   specific_model_policy:
     "Omit specific_model and let the gateway auto-route unless you have a clear reason. " +
     "Use specific_model to force a known-good ID from list_routing: " +
-    "openai/gpt-oss-120b (fast coding via OpenRouter), " +
-    "nvidia/nemotron-3-super-120b-a12b (balanced), " +
-    "nvidia/nemotron-3-ultra-550b-a55b (hard reasoning). " +
+    `${OPENROUTER_MODELS.GPT_OSS} (fast coding via OpenRouter), ` +
+    `${NVIDIA_MODELS.INKLING_SMALL} (balanced), ` +
+    `${NVIDIA_MODELS.NEMOTRON_ULTRA} (hard reasoning). ` +
     "Do not invent model IDs — only use models returned by list_routing.",
   latency_note:
-    "Downstream free models are often slow on large prompts (can take minutes). " +
+    "Downstream models are often slow on large prompts (can take minutes). " +
     "Prefer primary model for small or urgent work. On timeout, poll get_task_result with the returned request_id.",
 } as const;
 
+export const SPECIFIC_MODEL_DESCRIPTION =
+  "Optional override. Prefer omitting (auto-route). Only set to a model ID from list_routing " +
+  `(e.g. ${OPENROUTER_MODELS.GPT_OSS} for coding speed, ${NVIDIA_MODELS.NEMOTRON_ULTRA} for hard reasoning). ` +
+  "It runs on that model's own provider and does not fall back to another model. " +
+  "Do not invent IDs.";
+
 export const DELEGATE_TASK_TOOL_DESCRIPTION =
-  "Delegate a self-contained coding or reasoning draft to a free downstream model to save primary tokens. " +
+  "Delegate a self-contained coding or reasoning draft to a downstream model to save primary tokens. " +
   "Do NOT use for repo-aware bug fixes, small edits, or anything needing live file context — handle those yourself. " +
   "Intent: coding = code/snippets/algorithms; reasoning = analysis/trade-offs/math. " +
-  "Default: omit specific_model (auto-route). coding chain ≈ GPT-OSS 120B → Nemotron Ultra 550B → Super 120B; " +
-  "reasoning chain ≈ Nemotron Ultra 550B → Super 120B → GPT-OSS 120B. " +
+  "Default: omit specific_model (auto-route). " +
+  `coding chain: ${chainLabels("coding")}; reasoning chain: ${chainLabels("reasoning")}. ` +
   "Call list_routing first if unsure which models exist or which chain applies. " +
   "Optional: system (role/format constraints), messages (multi-turn/few-shot, replaces prompt), temperature, max_tokens. " +
+  "failed_attempts in the result lists models that failed before the answer. " +
   "On timeout poll get_task_result with request_id.";
 
 export interface RoutingSource {

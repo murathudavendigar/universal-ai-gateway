@@ -33,7 +33,7 @@ export async function withTimeout<T>(
 
 /**
  * Same as `withTimeout`, but emits progress ticks while waiting. Useful for
- * long-running free-model requests where the MCP client should show activity.
+ * long-running requests where the MCP client should show activity.
  */
 export async function withTimeoutAndProgress<T>(
   promise: Promise<T>,

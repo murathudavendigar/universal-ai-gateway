@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 
+import {
+  AllProvidersFailedError,
+  type GatewayChatOptions,
+  type GatewayChatRequest,
+} from "@uag/core";
+
 import { SessionStats } from "./sessionStats.js";
 import { TaskRegistry } from "./taskRegistry.js";
 import {
   createDelegateTaskHandler,
   createGetSessionStatsHandler,
   createGetTaskResultHandler,
+  type DelegateTaskDeps,
 } from "./tools.js";
 
 function makeDeps(overrides: Partial<Parameters<typeof createDelegateTaskHandler>[0]> = {}) {
@@ -53,7 +60,7 @@ describe("delegate_task / get_session_stats regression", () => {
     const getSessionStats = createGetSessionStatsHandler(deps);
     const getTaskResult = createGetTaskResultHandler(deps);
 
-    const results: any[] = [];
+    const results: Array<Record<string, unknown>> = [];
     for (let i = 0; i < 6; i++) {
       const raw = await delegateTask({ prompt: `task ${i}`, intent: "coding" });
       results.push(JSON.parse(raw));
@@ -252,8 +259,8 @@ describe("delegate_task / get_session_stats regression", () => {
 
 describe("delegate_task generation params and message building", () => {
   function captureChat() {
-    const calls: Array<{ request: any; options: any }> = [];
-    const chat = async (request: any, _task: any, options: any) => {
+    const calls: Array<{ request: GatewayChatRequest; options?: GatewayChatOptions }> = [];
+    const chat: DelegateTaskDeps["chat"] = async (request, _task, options) => {
       calls.push({ request, options });
       return { provider: "p", model: "m", content: "ok", finishReason: "stop", usage: { totalTokens: 5 } };
     };
@@ -281,7 +288,7 @@ describe("delegate_task generation params and message building", () => {
     ]);
     expect(calls[0]!.request.temperature).toBe(0.2);
     expect(calls[0]!.request.maxTokens).toBe(512);
-    expect(typeof calls[0]!.options.validateResponse).toBe("function");
+    expect(typeof calls[0]!.options?.validateResponse).toBe("function");
   });
 
   it("accepts messages without a prompt and does not duplicate an existing system message", async () => {
@@ -339,5 +346,45 @@ describe("delegate_task generation params and message building", () => {
 
     expect(out.status).toBe("blocked");
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("delegate_task failed attempts", () => {
+  const failed = { provider: "nvidia", model: "retired", ms: 5, error: "410 Gone" };
+
+  it("lists them in the result, its footer and get_task_result", async () => {
+    const deps = makeDeps({
+      chat: async () => ({
+        provider: "openrouter",
+        model: "backup",
+        content: "ok",
+        finishReason: "stop",
+        failedAttempts: [failed],
+      }),
+    });
+    const payload = JSON.parse(
+      await createDelegateTaskHandler(deps)({ prompt: "hi", intent: "coding" })
+    );
+
+    expect(payload.failed_attempts).toEqual([failed]);
+    expect(payload.result).toContain("retired (410 Gone) failed. backup answered instead.");
+    const polled = JSON.parse(await createGetTaskResultHandler(deps)(payload.request_id));
+    expect(polled.result.failed_attempts).toEqual([failed]);
+  });
+
+  it("lists them when every model failed", async () => {
+    const deps = makeDeps({
+      chat: async () => {
+        throw new AllProvidersFailedError("coding", [failed]);
+      },
+    });
+    const payload = JSON.parse(
+      await createDelegateTaskHandler(deps)({ prompt: "hi", intent: "coding" })
+    );
+
+    expect(payload.status).toBe("error");
+    expect(payload.failed_attempts).toEqual([failed]);
+    const polled = JSON.parse(await createGetTaskResultHandler(deps)(payload.request_id));
+    expect(polled.failed_attempts).toEqual([failed]);
   });
 });

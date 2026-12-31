@@ -61,7 +61,7 @@ const response = await gateway.chat(
 );
 ```
 
-`request.model` is optional. If you omit it, the `Router` fills in the model for the given task. Pass a `model` explicitly to override the router's choice for that one call.
+`request.model` is optional. If you omit it, the `Router` fills in the model for the given task. Pass a `model` explicitly to override the router's choice for that one call: it goes to the provider that serves it and does not fall back.
 
 ## 5. Current routing table
 
@@ -69,12 +69,12 @@ Defined in [`packages/core/src/router.ts`](packages/core/src/router.ts):
 
 | Task            | Chain (first → fallbacks) |
 | --------------- | ------------------------- |
-| `coding`        | OpenRouter `openai/gpt-oss-120b` → NVIDIA Ultra 550B → Super 120B |
-| `reasoning`     | NVIDIA Ultra 550B → Super 120B → OpenRouter GPT-OSS |
-| `documentation` | OpenRouter GPT-OSS → NVIDIA Super 120B |
-| `review` / `chat` | NVIDIA Super 120B → OpenRouter GPT-OSS → Ultra 550B |
+| `coding`        | OpenRouter `openai/gpt-oss-120b` → NVIDIA Ultra 550B → Inkling 2 Small |
+| `reasoning`     | NVIDIA Ultra 550B → Inkling 2 Small → OpenRouter GPT-OSS |
+| `documentation` | OpenRouter GPT-OSS → NVIDIA Inkling 2 Small |
+| `review` / `chat` | NVIDIA Inkling 2 Small → OpenRouter GPT-OSS → Ultra 550B |
 
-Update this switch statement whenever you want a task to route somewhere else — nothing else in the codebase needs to change.
+Model IDs are defined once in [`packages/sdk/src/models.ts`](packages/sdk/src/models.ts). Update the switch statement whenever you want a task to route somewhere else — nothing else in the codebase needs to change.
 
 ## 6. Adding a new provider
 
@@ -103,7 +103,7 @@ Every provider package follows the exact same shape as `packages/provider-openro
      readonly name = "foo";
      async chat(request: ChatRequest): Promise<ChatResponse> { ... }
      async listModels(): Promise<string[]> { ... }
-     async health(): Promise<boolean> { ... }
+     async health(): Promise<ProviderHealth> { ... } // see checkProviderHealth in @uag/sdk
    }
    ```
 

@@ -115,3 +115,16 @@ describe("TaskRegistry", () => {
     expect(onChange).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("TaskRegistry retry after failure", () => {
+  it("drops the old error once a retry succeeds", () => {
+    const registry = new TaskRegistry();
+    registry.create("r1");
+    registry.markError("r1", "boom", [{ provider: "p", model: "m", ms: 1, error: "boom" }]);
+    registry.markSuccess("r1", "ok");
+
+    expect(registry.get("r1")).toMatchObject({ status: "success", result: "ok" });
+    expect(registry.get("r1")).not.toHaveProperty("error");
+    expect(registry.get("r1")).not.toHaveProperty("failedAttempts");
+  });
+});

@@ -7,11 +7,14 @@ import {
   buildKnownModelSet,
   createDelegateTaskHandler,
   createHealthHandler,
+  SessionStats,
+  TaskRegistry,
 } from "@uag/operator";
+import { NVIDIA_MODELS } from "@uag/sdk/models";
 import { createNvidiaProvider } from "@uag/provider-nvidia";
 import { createOpenRouterProvider } from "@uag/provider-openrouter";
 
-config({ path: `${process.cwd()}/.env`, quiet: true } as any);
+config({ path: `${process.cwd()}/.env`, quiet: true });
 
 const hasOpenRouter = Boolean(env.OPENROUTER_API_KEY);
 const hasNvidia = Boolean(env.NVIDIA_API_KEY);
@@ -53,7 +56,7 @@ describe.skipIf(!canRunLive)("live gateway integration", () => {
     const { registry, router } = buildLiveDeps();
     const knownModels = await buildKnownModelSet(registry.list(), router);
 
-    expect(knownModels.has("nvidia/nemotron-3-super-120b-a12b")).toBe(true);
+    expect(knownModels.has(NVIDIA_MODELS.INKLING_SMALL)).toBe(true);
   });
 
   it("delegates a short reasoning task end-to-end", async () => {
@@ -61,8 +64,8 @@ describe.skipIf(!canRunLive)("live gateway integration", () => {
     const knownModels = await buildKnownModelSet(registry.list(), router);
     const delegateTask = createDelegateTaskHandler({
       chat: (request, task) => gateway.chat(request, task),
-      sessionStats: { recordSuccess: () => ({ totalRequestsDelegated: 1, totalTokensSaved: 1 }), snapshot: () => ({ totalRequestsDelegated: 1, totalTokensSaved: 1 }) } as any,
-      taskRegistry: { create: () => ({}), get: () => undefined, markSuccess: () => {}, markError: () => {}, markTimeout: () => {} } as any,
+      sessionStats: new SessionStats(),
+      taskRegistry: new TaskRegistry(),
       knownModels,
       timeoutMs: 60_000,
     });

@@ -1,11 +1,6 @@
-/**
- * NVIDIA NIM models exposed by this adapter.
- * Keep this list limited to IDs that currently accept chat requests —
- * retired catalog entries (410 Gone) confuse agents via list_routing.
- */
-export const MODELS = {
-  NEMOTRON_SUPER_120B: "nvidia/nemotron-3-super-120b-a12b",
-  NEMOTRON_ULTRA: "nvidia/nemotron-3-ultra-550b-a55b",
-} as const;
+import type { NvidiaModelId } from "@uag/sdk/models";
 
-export type ModelName = (typeof MODELS)[keyof typeof MODELS] | (string & {});
+/** NVIDIA NIM models exposed by this adapter. IDs are defined in `@uag/sdk/models`. */
+export { NVIDIA_MODELS as MODELS } from "@uag/sdk/models";
+
+export type ModelName = NvidiaModelId | (string & {});

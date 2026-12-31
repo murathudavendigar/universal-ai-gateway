@@ -1,6 +1,18 @@
 {
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "tui",
+  "globalEnv": [
+    "DOTENV_QUIET",
+    "DOTENVX_QUIET",
+    "OPENROUTER_API_KEY",
+    "NVIDIA_API_KEY",
+    "UAG_ATTEMPT_TIMEOUT_MS",
+    "UAG_DATA_DIR",
+    "UAG_DELEGATE_TIMEOUT_MS",
+    "UAG_PERSIST_TASKS",
+    "UAG_RUN_LIVE_TESTS",
+    "UAG_WEB_TOKEN"
+  ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
@@ -17,7 +29,9 @@
       "cache": false,
       "persistent": true
     },
-    "typecheck": {},
+    "typecheck": {
+      "dependsOn": ["^build"]
+    },
     "test": {}
   }
 }

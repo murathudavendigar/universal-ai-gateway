@@ -26,7 +26,6 @@ export {
   createDelegateTaskHandler,
   createGetSessionStatsHandler,
   createGetTaskResultHandler,
-  createHealthHandler,
   MAX_OUTPUT_TOKENS,
   MAX_TEMPERATURE,
 } from "./tools.js";
@@ -36,15 +35,17 @@ export type {
   DelegateTaskDeps,
   GetSessionStatsDeps,
   GetTaskResultDeps,
-  HealthCheckDeps,
-  HealthCheckProvider,
 } from "./tools.js";
+
+export { createHealthHandler } from "./healthTool.js";
+export type { HealthCheckDeps, HealthCheckProvider } from "./healthTool.js";
 
 export {
   createListRoutingHandler,
   DELEGATE_TASK_TOOL_DESCRIPTION,
   ROUTABLE_TASK_TYPES,
   ROUTING_GUIDANCE,
+  SPECIFIC_MODEL_DESCRIPTION,
 } from "./routingGuide.js";
 export type { ListRoutingDeps, RoutingSource } from "./routingGuide.js";
 

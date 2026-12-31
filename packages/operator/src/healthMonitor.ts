@@ -1,7 +1,6 @@
-export interface MonitoredProvider {
-  name: string;
-  health(): Promise<boolean>;
-}
+import type { AIProvider } from "@uag/sdk/provider";
+
+export type MonitoredProvider = Pick<AIProvider, "name" | "health">;
 
 export interface HealthMonitorOptions {
   providers: MonitoredProvider[];
@@ -39,7 +38,7 @@ export function createHealthMonitor(options: HealthMonitorOptions): HealthMonito
       const results = await Promise.all(
         options.providers.map(async (provider) => {
           try {
-            return { name: provider.name, healthy: await provider.health() };
+            return { name: provider.name, healthy: (await provider.health()).healthy };
           } catch {
             return { name: provider.name, healthy: false };
           }

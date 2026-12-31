@@ -22,7 +22,7 @@ describe("AIGateway health-aware ordering", () => {
         return [];
       },
       async health() {
-        return true;
+        return { healthy: true, unavailableModels: [] };
       },
     };
     const unhealthy = {
@@ -35,12 +35,12 @@ describe("AIGateway health-aware ordering", () => {
         return [];
       },
       async health() {
-        return false;
+        return { healthy: false, unavailableModels: [] };
       },
     };
 
-    registry.register(healthy as any);
-    registry.register(unhealthy as any);
+    registry.register(healthy);
+    registry.register(unhealthy);
 
     const gateway = new AIGateway(registry, new Router());
     const chatSpy = vi.spyOn(healthy, "chat");
@@ -71,7 +71,7 @@ describe("AIGateway response validation", () => {
         return [];
       },
       async health() {
-        return true;
+        return { healthy: true, unavailableModels: [] };
       },
     };
   }
@@ -80,8 +80,8 @@ describe("AIGateway response validation", () => {
     const registry = new ProviderRegistry();
     const openrouter = fakeProvider("openrouter", "   ");
     const nvidia = fakeProvider("nvidia", "real answer");
-    registry.register(openrouter as any);
-    registry.register(nvidia as any);
+    registry.register(openrouter);
+    registry.register(nvidia);
 
     const gateway = new AIGateway(registry, new Router());
     const response = await gateway.chat(
@@ -97,8 +97,8 @@ describe("AIGateway response validation", () => {
 
   it("throws with the rejection reason when every plan is rejected", async () => {
     const registry = new ProviderRegistry();
-    registry.register(fakeProvider("openrouter", "") as any);
-    registry.register(fakeProvider("nvidia", "") as any);
+    registry.register(fakeProvider("openrouter", ""));
+    registry.register(fakeProvider("nvidia", ""));
 
     const gateway = new AIGateway(registry, new Router());
     await expect(
@@ -122,9 +122,9 @@ describe("AIGateway with partially registered providers", () => {
         return [];
       },
       async health() {
-        return true;
+        return { healthy: true, unavailableModels: [] };
       },
-    } as any);
+    });
 
     const gateway = new AIGateway(registry, new Router());
     await expect(

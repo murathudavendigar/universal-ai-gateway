@@ -1,6 +1,13 @@
 {
   "name": "@uag/mcp",
   "version": "0.1.0",
+  "description": "MCP server that delegates coding and reasoning tasks through Universal AI Gateway.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/murathudavendigar/universal-ai-gateway.git",
+    "directory": "apps/mcp"
+  },
   "private": false,
   "type": "module",
   "bin": {
@@ -12,7 +19,8 @@
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsup src/index.ts --format esm --dts --shims --clean && chmod +x dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src --max-warnings 0"
   },
   "dependencies": {
     "fastmcp": "^4.4.0",
@@ -24,5 +32,8 @@
     "@uag/provider-openrouter": "workspace:*",
     "zod": "^4.4.3",
     "dotenv": "^17.4.2"
+  },
+  "devDependencies": {
+    "@repo/eslint-config": "workspace:*"
   }
 }
