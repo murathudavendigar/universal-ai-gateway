@@ -1,17 +1,20 @@
 # Universal AI Gateway
 
-Route AI workloads through a shared gateway, pick the right free model per task, and delegate heavy work from your primary assistant via MCP — without burning primary-model tokens on every sub-task.
+[![CI](https://github.com/murathudavendigar/universal-ai-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/murathudavendigar/universal-ai-gateway/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Route AI workloads through a shared gateway, pick the right model per task, and delegate heavy work from your primary assistant via MCP — without burning primary-model tokens on every sub-task.
 
 ## What it does
 
 - **Gateway runtime** (`@uag/core`) — registers providers, routes by task type, falls back when a model fails
 - **Provider adapters** — OpenRouter and NVIDIA NIM integrations
 - **Operator package** (`@uag/operator`) — shared delegate handlers, task registry, moderation, and stats used by MCP and the web console
-- **MCP server** (`apps/mcp`) — exposes `delegate_task` to Cursor, Claude Desktop, and other MCP clients
+- **MCP server** (`apps/mcp`) — exposes `delegate_task` to Cursor and other MCP clients
 - **Web operator console** (`apps/web`) — personal UI with single/thread/compare modes, templates, durable browser history, analytics, and rate-limited APIs
 - **Task-aware routing** — coding, reasoning, documentation, review, and chat each get their own model chain
 
-Free downstream models can be slow (often 3–4 minutes). The MCP server waits up to 5 minutes by default and emits progress updates while a request is in flight.
+Downstream models can be slow (long answers can take minutes). The MCP server waits up to 5 minutes by default and emits progress updates while a request is in flight.
 
 ## Quick start
 
@@ -85,7 +88,7 @@ After code changes that affect MCP tools, rebuild `@uag/mcp` (and dependencies) 
 
 | Tool | Purpose |
 |------|---------|
-| `health` | Ping registered providers |
+| `health` | Check API keys and live model lists; names retired models |
 | `list_routing` | Intent→model chains + guidance for `specific_model` |
 | `delegate_task` | Send a coding or reasoning task to a downstream model |
 | `get_session_stats` | Session-level token-savings counters |
@@ -95,16 +98,18 @@ After code changes that affect MCP tools, rebuild `@uag/mcp` (and dependencies) 
 
 ## Routing
 
-The router picks a fallback chain per task. If the first model fails, the gateway tries the next.
+The router picks a fallback chain per task. If a model fails, returns an empty answer, or does not finish within 2 minutes, the gateway tries the next. The last model in a chain has no attempt limit. `delegate_task` lists the models that failed in `failed_attempts`.
+
+A model set with `specific_model` runs on its own provider and does not fall back.
 
 | Task | Primary chain |
 |------|----------------|
-| `coding` | GPT-OSS 120B → Nemotron Ultra 550B → Super 120B |
-| `reasoning` | Nemotron Ultra 550B → Super 120B → GPT-OSS 120B |
-| `documentation` | GPT-OSS 120B → Nemotron Super 120B |
-| `review` / `chat` | Nemotron Super 120B → GPT-OSS 120B → Ultra 550B |
+| `coding` | GPT-OSS 120B → Nemotron Ultra 550B → Inkling 2 Small |
+| `reasoning` | Nemotron Ultra 550B → Inkling 2 Small → GPT-OSS 120B |
+| `documentation` | GPT-OSS 120B → Inkling 2 Small |
+| `review` / `chat` | Inkling 2 Small → GPT-OSS 120B → Nemotron Ultra 550B |
 
-Routing lives in `packages/core/src/router.ts`.
+Routing lives in `packages/core/src/router.ts`; model IDs live in `packages/sdk/src/models.ts`.
 
 ## Architecture
 
@@ -130,19 +135,15 @@ MCP client (Cursor)          Browser (operator console)
 
 | Path | Role |
 |------|------|
-| `apps/mcp` | MCP server (Cursor / Claude Desktop integration) |
+| `apps/mcp` | MCP server (stdio, for Cursor and other MCP clients) |
 | `apps/web` | Web operator console |
-| `apps/docs` | Documentation site |
-| `apps/cli` | CLI entrypoints |
 | `packages/core` | Gateway, router, provider registry |
 | `packages/operator` | Shared delegate handlers, task registry, stats |
 | `packages/sdk` | Shared provider contracts |
 | `packages/provider-openrouter` | OpenRouter adapter |
 | `packages/provider-nvidia` | NVIDIA adapter |
-| `packages/shared` | Shared types and helpers |
+| `docs/` | Design specs and plans |
 | `examples/` | Smoke tests, model probe, coding bench, perf scripts |
-
-Other packages (`cache`, `config`, `logger`, `router`, `ui`, etc.) are scaffolding for future work.
 
 ## Environment variables
 
@@ -151,11 +152,13 @@ Other packages (`cache`, `config`, `logger`, `router`, `ui`, etc.) are scaffoldi
 | `OPENROUTER_API_KEY` | One of two | OpenRouter API key |
 | `NVIDIA_API_KEY` | One of two | NVIDIA API key |
 | `UAG_DELEGATE_TIMEOUT_MS` | No | Delegate timeout in ms (default: `300000`) |
+| `UAG_ATTEMPT_TIMEOUT_MS` | No | MCP server: how long one model may take to answer before the next is tried (default: `120000`) |
 | `UAG_WEB_TOKEN` | No | If set, web `/api/*` requires Bearer auth |
 
 ## Development
 
 ```sh
+pnpm verify                           # build, lint, types and tests, as in CI
 pnpm dev                              # turbo dev across apps
 pnpm test                             # vitest (all packages)
 pnpm vitest run packages/operator/src # operator unit tests
@@ -185,13 +188,17 @@ pnpm exec tsx examples/perf-smoke.ts     # latency smoke
 pnpm exec tsx examples/coding-bench.ts   # coding quality / speed bench
 ```
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
 ## Notes
 
 - `tokens_saved` in MCP responses is an approximation based on downstream provider usage, not a direct comparison to the primary model's tokenizer.
 - At least one provider key is required; both are recommended for full fallback coverage.
-- Free models may take several minutes. Use `get_task_result` if `delegate_task` returns `timeout`.
+- Long answers may take several minutes. Use `get_task_result` if `delegate_task` returns `timeout`.
 - Local artifacts stay out of git: `.env*`, `dist/`, `.data/` (web task history), and `.cursor/mcp.json`.
 
 ## License
 
-Private monorepo — see individual package manifests for publishing status.
+[MIT](LICENSE)
