@@ -1,7 +1,5 @@
 # MCP Server Hardening Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Fix six verified defects in the `@uag/mcp` server (`apps/mcp/src/index.ts`): session-stat race exposure, silent-timeout/no-idempotency, unflagged truncation, no input moderation, unvalidated `specific_model`, and opaque `tokens_saved` math — each with tests and a cross-tool regression test.
 
 **Architecture:** Extract all logic currently inlined in `apps/mcp/src/index.ts` into small, dependency-injected, unit-testable modules (`sessionStats.ts`, `taskRegistry.ts`, `timeout.ts`, `moderation.ts`, `modelValidation.ts`, `continuation.ts`, `tokensSaved.ts`, `tools.ts`). `index.ts` becomes a thin bootstrap that wires real dependencies (the real `AIGateway`, `console`, env) into `tools.ts` and registers the FastMCP tools. Downstream provider packages (`@uag/sdk`, `@uag/provider-nvidia`, `@uag/provider-openrouter`) gain a `finishReason` field so truncation is observable at the gateway layer.
