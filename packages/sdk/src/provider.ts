@@ -1,3 +1,5 @@
+import type { ProviderHealth } from "./health.js";
+
 export type ChatRole = "system" | "user" | "assistant";
 
 export interface ChatMessage {
@@ -13,6 +15,9 @@ export interface ChatRequest {
   maxTokens?: number;
 
   stream?: boolean;
+
+  /** Aborts the provider call, e.g. when an attempt takes too long. */
+  signal?: AbortSignal;
 }
 
 export interface ChatResponse {
@@ -52,5 +57,5 @@ export interface AIProvider {
 
   listModels(): Promise<string[]>;
 
-  health(): Promise<boolean>;
+  health(): Promise<ProviderHealth>;
 }

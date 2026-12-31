@@ -2,13 +2,13 @@
 
 Model Context Protocol server for Universal AI Gateway.
 
-This package exposes the gateway to stdio-based MCP clients such as Cursor, Claude Desktop, and the MCP inspector.
+This package exposes the gateway to stdio-based MCP clients such as Cursor and the MCP inspector.
 
 ## Tools
 
 | Tool | Purpose |
 |------|---------|
-| `health` | Checks gateway status and pings registered providers |
+| `health` | Checks API keys and live model lists; names models a provider no longer offers |
 | `list_routing` | Intent→model chains, known model IDs, and when to use `specific_model` |
 | `delegate_task` | Sends a coding or reasoning task to a downstream model |
 | `get_session_stats` | Returns session-level delegation counters |
@@ -18,10 +18,12 @@ This package exposes the gateway to stdio-based MCP clients such as Cursor, Clau
 
 | Intent | Chain |
 |--------|--------|
-| `coding` | GPT-OSS 120B → Nemotron Ultra 550B → Super 120B |
-| `reasoning` | Nemotron Ultra 550B → Super 120B → GPT-OSS 120B |
+| `coding` | GPT-OSS 120B → Nemotron Ultra 550B → Inkling 2 Small |
+| `reasoning` | Nemotron Ultra 550B → Inkling 2 Small → GPT-OSS 120B |
 
-Prefer omitting `specific_model`. Call `list_routing` when unsure.
+Prefer omitting `specific_model`. Call `list_routing` when unsure. A model set with `specific_model` runs on its own provider and does not fall back.
+
+`failed_attempts` in the result lists the models that failed before the answer, each with `provider`, `model`, `ms` and `error`.
 
 ## Environment
 
@@ -32,6 +34,7 @@ At least one provider API key is required:
 | `OPENROUTER_API_KEY` | One of two | OpenRouter provider key |
 | `NVIDIA_API_KEY` | One of two | NVIDIA provider key |
 | `UAG_DELEGATE_TIMEOUT_MS` | No | Delegate timeout in ms (default: `300000` / 5 min) |
+| `UAG_ATTEMPT_TIMEOUT_MS` | No | How long one model may take to answer before the next is tried (default: `120000`) |
 | `UAG_DATA_DIR` | No | Where task history is stored as `tasks.json` (default: `~/.uag`) |
 | `UAG_PERSIST_TASKS` | No | Set to `0` to keep task history in memory only |
 
@@ -133,5 +136,5 @@ UAG_RUN_LIVE_TESTS=1 pnpm vitest run apps/mcp/src/live.integration.test.ts
 - Task history persists to `tasks.json` (mode `0600`), so `get_task_result` and `request_id` replay survive restarts. Tasks still in flight when the server stopped are reported as `error` (interrupted).
 - Empty or content-filtered downstream responses are treated as failures and fall through to the next model in the chain.
 - Providers that fail a periodic health check are deferred to the end of the fallback chain (see `unhealthy_providers` in `list_routing`).
-- Free downstream models may take 3-4 minutes. While waiting, the server emits MCP progress/log updates every 15 seconds.
+- Downstream models may take several minutes. While waiting, the server emits MCP progress/log updates every 15 seconds.
 - Input moderation blocks obvious prompt-injection and credential-leak patterns before dispatch.

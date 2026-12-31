@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 
 import type { ChatMessage, ChatResponse } from "@uag/sdk/provider";
-import type { GatewayChatOptions, GatewayChatRequest, TaskType } from "@uag/core";
+import {
+  AllProvidersFailedError,
+  type FailedAttempt,
+  type GatewayChatOptions,
+  type GatewayChatRequest,
+  type TaskType,
+} from "@uag/core";
 
 import { chatWithContinuation } from "./continuation.js";
 import { screenPrompt } from "./moderation.js";
@@ -47,7 +53,7 @@ export interface DelegateTaskDeps {
     request: GatewayChatRequest,
     task: TaskType,
     options?: GatewayChatOptions
-  ) => Promise<ChatResponse>;
+  ) => Promise<ChatResponse & { failedAttempts?: FailedAttempt[] }>;
   sessionStats: SessionStats;
   taskRegistry: TaskRegistry;
   knownModels: ReadonlySet<string>;
@@ -57,6 +63,12 @@ export interface DelegateTaskDeps {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function fallbackNote(failedAttempts: FailedAttempt[], modelUsed: string): string {
+  if (failedAttempts.length === 0) return "";
+  const failures = failedAttempts.map(({ model, error }) => `${model} (${error})`).join("; ");
+  return `\n⚠️ **Fallback:** ${failures} failed. ${modelUsed} answered instead.`;
 }
 
 function buildMessages(args: DelegateTaskArgs): ChatMessage[] {
@@ -168,9 +180,11 @@ export function createDelegateTaskHandler(deps: DelegateTaskDeps) {
       model: args.specific_model,
     });
 
+    const failedAttempts: FailedAttempt[] = [];
+
     const dispatched = chatWithContinuation(
-      (req) =>
-        deps.chat(
+      async (req) => {
+        const response = await deps.chat(
           {
             messages: req.messages,
             model: req.model,
@@ -179,7 +193,10 @@ export function createDelegateTaskHandler(deps: DelegateTaskDeps) {
           },
           args.intent,
           { validateResponse: rejectLowQualityResponse }
-        ),
+        );
+        failedAttempts.push(...(response.failedAttempts ?? []));
+        return response;
+      },
       {
         messages,
         model: args.specific_model,
@@ -199,6 +216,7 @@ export function createDelegateTaskHandler(deps: DelegateTaskDeps) {
         const footer =
           `\n\n---\n💡 **UAG Stats:** This delegation saved ~${tokensSaved} tokens. ` +
           `Session total: ${stats.totalTokensSaved} tokens saved over ${stats.totalRequestsDelegated} requests.` +
+          fallbackNote(failedAttempts, continuationResult.response.model) +
           truncationWarning;
 
         const payload = {
@@ -206,6 +224,7 @@ export function createDelegateTaskHandler(deps: DelegateTaskDeps) {
           request_id: requestId,
           provider_used: continuationResult.response.provider,
           model_used: continuationResult.response.model,
+          failed_attempts: failedAttempts,
           tokens_saved: tokensSaved,
           calculation_method: TOKENS_SAVED_CALCULATION_METHOD,
           calculation_note: TOKENS_SAVED_EXPLANATION,
@@ -220,7 +239,8 @@ export function createDelegateTaskHandler(deps: DelegateTaskDeps) {
         return payload;
       })
       .catch((error: unknown) => {
-        deps.taskRegistry.markError(requestId, errorMessage(error));
+        if (error instanceof AllProvidersFailedError) failedAttempts.push(...error.failedAttempts);
+        deps.taskRegistry.markError(requestId, errorMessage(error), failedAttempts);
         throw error;
       });
 
@@ -235,7 +255,7 @@ export function createDelegateTaskHandler(deps: DelegateTaskDeps) {
           await ctx?.reportProgress?.({ progress: elapsedSec, total: progressTotalSec });
           if (elapsedSec === 0) {
             ctx?.log?.info(
-              "[UAG] Delegating to downstream model. Free models may take 3-4 minutes — waiting for response..."
+              "[UAG] Delegating to downstream model. Long answers may take several minutes — waiting for response..."
             );
             return;
           }
@@ -257,7 +277,7 @@ export function createDelegateTaskHandler(deps: DelegateTaskDeps) {
           request_id: requestId,
           message:
             `The request timed out after ${deps.timeoutMs}ms but may still complete in the background. ` +
-            `Free models can take 3-4 minutes. Call get_task_result with request_id "${requestId}" to check whether it succeeded.`,
+            `Long answers can take several minutes. Call get_task_result with request_id "${requestId}" to check whether it succeeded.`,
         });
       }
 
@@ -267,6 +287,7 @@ export function createDelegateTaskHandler(deps: DelegateTaskDeps) {
         status: "error",
         request_id: requestId,
         message: errorMessage(error),
+        failed_attempts: failedAttempts,
       });
     }
   };
@@ -285,52 +306,6 @@ export function createGetSessionStatsHandler(deps: GetSessionStatsDeps) {
       calculation_method: TOKENS_SAVED_CALCULATION_METHOD,
       calculation_note: TOKENS_SAVED_EXPLANATION,
       message: `You have saved ${stats.totalTokensSaved} tokens over ${stats.totalRequestsDelegated} requests in this session.`,
-    });
-  };
-}
-
-export interface HealthCheckProvider {
-  name: string;
-  health(): Promise<boolean>;
-  listModels(): Promise<string[]>;
-}
-
-export interface HealthCheckDeps {
-  providers: HealthCheckProvider[];
-}
-
-export function createHealthHandler(deps: HealthCheckDeps) {
-  return async function health(): Promise<string> {
-    const checks = await Promise.all(
-      deps.providers.map(async (provider) => {
-        try {
-          const healthy = await provider.health();
-          const models = healthy ? await provider.listModels() : [];
-          return {
-            id: provider.name,
-            healthy,
-            model_count: models.length,
-          };
-        } catch {
-          return {
-            id: provider.name,
-            healthy: false,
-            model_count: 0,
-          };
-        }
-      })
-    );
-
-    const healthyCount = checks.filter((check) => check.healthy).length;
-
-    return JSON.stringify({
-      status: healthyCount > 0 ? "ok" : "degraded",
-      gateway: "Universal AI Gateway",
-      providers: checks,
-      message:
-        healthyCount > 0
-          ? `${healthyCount}/${checks.length} provider(s) healthy.`
-          : "No providers are currently healthy.",
     });
   };
 }
@@ -358,12 +333,13 @@ export function createGetTaskResultHandler(deps: GetTaskResultDeps) {
         ? {
             message:
               record.status === "pending"
-                ? "Downstream model is still processing. Free models may take 3-4 minutes."
+                ? "Downstream model is still processing. Long answers may take several minutes."
                 : "The delegate call timed out, but the downstream request may still complete. Poll again with get_task_result.",
           }
         : {}),
       result: record.result,
       error: record.error,
+      failed_attempts: record.failedAttempts,
     });
   };
 }

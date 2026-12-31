@@ -1,5 +1,11 @@
 {
   "name": "universal-ai-gateway",
+  "description": "Routes AI tasks to a model chain per task type, with fallback, an MCP server and a web console.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/murathudavendigar/universal-ai-gateway.git"
+  },
   "private": true,
   "workspaces": [
     "packages/*",
@@ -12,7 +18,8 @@
     "test": "vitest",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "check-types": "turbo run check-types",
-    "typecheck": "turbo typecheck"
+    "typecheck": "turbo typecheck",
+    "verify": "turbo run build lint typecheck --filter=@uag/mcp... && turbo run lint check-types --filter=web && tsc --noEmit -p examples && vitest run"
   },
   "devDependencies": {
     "@esbuild/darwin-arm64": "0.28.1",

@@ -8,7 +8,7 @@ import { env } from "node:process";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
-import { AIGateway, ProviderRegistry, Router } from "@uag/core";
+import { AIGateway, DEFAULT_ATTEMPT_TIMEOUT_MS, ProviderRegistry, Router } from "@uag/core";
 import {
   buildKnownModelSet,
   createDelegateTaskHandler,
@@ -22,6 +22,7 @@ import {
   MAX_OUTPUT_TOKENS,
   MAX_TEMPERATURE,
   SessionStats,
+  SPECIFIC_MODEL_DESCRIPTION,
   TaskRegistry,
 } from "@uag/operator";
 import { createNvidiaProvider } from "@uag/provider-nvidia";
@@ -39,7 +40,7 @@ if (!env.OPENROUTER_API_KEY && !env.NVIDIA_API_KEY) {
     resolve(here, "../../../../.env"),
   ];
   for (const path of candidates) {
-    config({ path, quiet: true } as any);
+    config({ path, quiet: true });
     if (env.OPENROUTER_API_KEY || env.NVIDIA_API_KEY) break;
   }
 }
@@ -90,10 +91,13 @@ void healthMonitor.refresh();
 const knownModels = await buildKnownModelSet(registry.list(), router);
 const timeoutMs = Number(env.UAG_DELEGATE_TIMEOUT_MS ?? 300_000);
 
+const attemptTimeoutMs = Number(env.UAG_ATTEMPT_TIMEOUT_MS ?? DEFAULT_ATTEMPT_TIMEOUT_MS);
+
 const delegateTask = createDelegateTaskHandler({
   chat: (request, task, options) =>
     gateway.chat(request, task, {
       ...options,
+      attemptTimeoutMs,
       skipProviderIds: healthMonitor.unhealthyProviders(),
     }),
   sessionStats,
@@ -121,10 +125,14 @@ const server = new FastMCP({
 server.addTool({
   name: "health",
   description:
-    "Checks whether the gateway and its registered providers are healthy. " +
+    "Checks each provider's API key and live model list, and names models that are no longer offered. " +
     "Call before heavy delegation if a previous request failed with provider errors.",
   parameters: z.object({}),
-  execute: async () => health(),
+  execute: async () => {
+    // Routing should defer whatever this check finds, not wait for the next one.
+    const [report] = await Promise.all([health(), healthMonitor.refresh()]);
+    return report;
+  },
 });
 
 server.addTool({
@@ -208,11 +216,7 @@ server.addTool({
     specific_model: z
       .string()
       .optional()
-      .describe(
-        "Optional override. Prefer omitting (auto-route). Only set to a model ID from list_routing " +
-          "(e.g. openai/gpt-oss-120b for coding speed, nvidia/nemotron-3-ultra-550b-a55b for hard reasoning). " +
-          "Do not invent IDs.",
-      ),
+      .describe(SPECIFIC_MODEL_DESCRIPTION),
     request_id: z
       .string()
       .optional()

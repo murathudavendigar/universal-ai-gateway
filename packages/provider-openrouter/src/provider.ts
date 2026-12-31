@@ -4,6 +4,7 @@ import type {
   ChatRequest,
   ChatResponse,
 } from "@uag/sdk/provider";
+import { checkProviderHealth, type ProviderHealth } from "@uag/sdk";
 
 import { OpenRouterClient } from "./client.js";
 import { MODELS } from "./models.js";
@@ -15,13 +16,16 @@ export class OpenRouterProvider implements AIProvider {
   constructor(private readonly client: OpenRouterClient) {}
 
   async chat(request: ChatRequest): Promise<ChatResponse> {
-    const response = (await this.client.chat({
-      model: request.model,
-      messages: request.messages,
-      temperature: request.temperature,
-      max_tokens: request.maxTokens,
-      stream: request.stream ?? false,
-    })) as OpenRouterResponse;
+    const response = (await this.client.chat(
+      {
+        model: request.model,
+        messages: request.messages,
+        temperature: request.temperature,
+        max_tokens: request.maxTokens,
+        stream: request.stream ?? false,
+      },
+      request.signal,
+    )) as OpenRouterResponse;
 
     return {
       provider: this.name,
@@ -37,14 +41,17 @@ export class OpenRouterProvider implements AIProvider {
   }
 
   async *streamChat(
-    request: ChatRequest
+    request: ChatRequest,
   ): AsyncGenerator<ChatChunk, void, unknown> {
-    const stream = this.client.chatStream({
-      model: request.model,
-      messages: request.messages,
-      temperature: request.temperature,
-      max_tokens: request.maxTokens,
-    });
+    const stream = this.client.chatStream(
+      {
+        model: request.model,
+        messages: request.messages,
+        temperature: request.temperature,
+        max_tokens: request.maxTokens,
+      },
+      request.signal,
+    );
 
     for await (const raw of stream) {
       let parsed: OpenRouterStreamChunk;
@@ -81,13 +88,8 @@ export class OpenRouterProvider implements AIProvider {
     return Object.values(MODELS);
   }
 
-  async health(): Promise<boolean> {
-    try {
-      await this.listModels();
-      return true;
-    } catch {
-      return false;
-    }
+  async health(): Promise<ProviderHealth> {
+    return checkProviderHealth(this.client, await this.listModels());
   }
 }
 

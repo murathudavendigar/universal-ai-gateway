@@ -2,7 +2,7 @@
   "extends": "../packages/typescript-config/base.json",
   "compilerOptions": {
     "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
+    "ignoreDeprecations": "5.0",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "paths": {
@@ -11,6 +11,9 @@
       ],
       "@uag/provider-nvidia": ["../packages/provider-nvidia/src/index.ts"],
       "@uag/core": ["../packages/core/src/index.ts"],
+      "@uag/operator": ["../packages/operator/src/index.ts"],
+      "@uag/sdk": ["../packages/sdk/src/index.ts"],
+      "@uag/sdk/models": ["../packages/sdk/src/models.ts"],
       "@uag/sdk/provider": ["../packages/sdk/src/provider.ts"]
     },
     "types": ["node"]

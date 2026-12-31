@@ -1,6 +1,13 @@
 {
   "name": "@uag/provider-nvidia",
   "version": "0.1.0",
+  "description": "NVIDIA NIM adapter for Universal AI Gateway.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/murathudavendigar/universal-ai-gateway.git",
+    "directory": "packages/provider-nvidia"
+  },
   "private": true,
   "type": "module",
   "main": "dist/index.js",
@@ -15,12 +22,14 @@
   "scripts": {
     "build": "tsup src/index.ts --format esm,cjs --dts",
     "dev": "tsup src/index.ts --watch",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src --max-warnings 0"
   },
   "dependencies": {
     "@uag/sdk": "workspace:*"
   },
   "devDependencies": {
+    "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "^22.15.3",
     "tsup": "^8.5.1",

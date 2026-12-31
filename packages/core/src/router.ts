@@ -1,3 +1,5 @@
+import { NVIDIA_MODELS, OPENROUTER_MODELS } from "@uag/sdk/models";
+
 import type { RoutePlan, RouteRequest, TaskType } from "./types.js";
 
 const ALL_TASK_TYPES: TaskType[] = [
@@ -8,12 +10,9 @@ const ALL_TASK_TYPES: TaskType[] = [
   "reasoning",
 ];
 
-/** Live-verified OpenRouter model (2026-09 probe). */
-const OPENROUTER_GPT_OSS = "openai/gpt-oss-120b";
-
-/** Live-verified NVIDIA models (2026-09 probe). */
-const NVIDIA_SUPER_120B = "nvidia/nemotron-3-super-120b-a12b";
-const NVIDIA_ULTRA_550B = "nvidia/nemotron-3-ultra-550b-a55b";
+const GPT_OSS: RoutePlan = { providerId: "openrouter", model: OPENROUTER_MODELS.GPT_OSS };
+const INKLING_SMALL: RoutePlan = { providerId: "nvidia", model: NVIDIA_MODELS.INKLING_SMALL };
+const NEMOTRON_ULTRA: RoutePlan = { providerId: "nvidia", model: NVIDIA_MODELS.NEMOTRON_ULTRA };
 
 export class Router {
   listRoutableModels(): string[] {
@@ -28,36 +27,28 @@ export class Router {
     return [...models].sort();
   }
 
+  /** The provider that serves a routable model, whatever the task. */
+  planForModel(model: string): RoutePlan | undefined {
+    return ALL_TASK_TYPES.flatMap((task) => this.route({ task })).find(
+      (plan) => plan.model === model
+    );
+  }
+
   route(request: RouteRequest): RoutePlan[] {
     switch (request.task) {
       case "documentation":
-        return [
-          { providerId: "openrouter", model: OPENROUTER_GPT_OSS },
-          { providerId: "nvidia", model: NVIDIA_SUPER_120B },
-        ];
+        return [GPT_OSS, INKLING_SMALL];
 
       case "reasoning":
-        return [
-          { providerId: "nvidia", model: NVIDIA_ULTRA_550B },
-          { providerId: "nvidia", model: NVIDIA_SUPER_120B },
-          { providerId: "openrouter", model: OPENROUTER_GPT_OSS },
-        ];
+        return [NEMOTRON_ULTRA, INKLING_SMALL, GPT_OSS];
 
       case "coding":
-        return [
-          { providerId: "openrouter", model: OPENROUTER_GPT_OSS },
-          { providerId: "nvidia", model: NVIDIA_ULTRA_550B },
-          { providerId: "nvidia", model: NVIDIA_SUPER_120B },
-        ];
+        return [GPT_OSS, NEMOTRON_ULTRA, INKLING_SMALL];
 
       case "review":
       case "chat":
       default:
-        return [
-          { providerId: "nvidia", model: NVIDIA_SUPER_120B },
-          { providerId: "openrouter", model: OPENROUTER_GPT_OSS },
-          { providerId: "nvidia", model: NVIDIA_ULTRA_550B },
-        ];
+        return [INKLING_SMALL, GPT_OSS, NEMOTRON_ULTRA];
     }
   }
 }

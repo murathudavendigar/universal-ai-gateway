@@ -1,9 +1,4 @@
-/**
- * OpenRouter models exposed by this adapter.
- * Only IDs that currently resolve to live endpoints should live here.
- */
-export const MODELS = {
-  GPT_OSS: "openai/gpt-oss-120b",
-} as const;
+/** OpenRouter models exposed by this adapter. IDs are defined in `@uag/sdk/models`. */
+export { OPENROUTER_MODELS as MODELS } from "@uag/sdk/models";
 
-export type ModelName = (typeof MODELS)[keyof typeof MODELS];
+export type { OpenRouterModelId as ModelName } from "@uag/sdk/models";

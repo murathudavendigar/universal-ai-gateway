@@ -1,3 +1,5 @@
+import type { FailedAttempt } from "@uag/core";
+
 export type TaskStatus = "pending" | "success" | "error" | "timeout";
 
 export interface TaskMetadata {
@@ -10,6 +12,8 @@ export interface TaskRecord {
   status: TaskStatus;
   result?: unknown;
   error?: string;
+  /** Models that were tried and failed, when the whole task failed. */
+  failedAttempts?: FailedAttempt[];
   createdAt: number;
   updatedAt: number;
   metadata?: TaskMetadata;
@@ -99,15 +103,18 @@ export class TaskRegistry {
     if (!record) return;
     record.status = "success";
     record.result = result;
+    delete record.error;
+    delete record.failedAttempts;
     record.updatedAt = Date.now();
     this.notify();
   }
 
-  markError(requestId: string, error: string): void {
+  markError(requestId: string, error: string, failedAttempts?: FailedAttempt[]): void {
     const record = this.tasks.get(requestId);
     if (!record || record.status === "success") return;
     record.status = "error";
     record.error = error;
+    if (failedAttempts?.length) record.failedAttempts = failedAttempts;
     record.updatedAt = Date.now();
     this.notify();
   }

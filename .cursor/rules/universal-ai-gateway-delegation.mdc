@@ -9,7 +9,7 @@ Use the `user-universal-ai-gateway` MCP server to offload work from the primary 
 
 Tools: `list_routing`, `delegate_task`, `get_task_result`, `get_session_stats`, `health`.
 
-Free downstream models are slower (often 3–4 minutes) and less capable than the primary model. **Do not delegate every coding or fix task.** Prefer the primary model for repo-aware implementation, debugging, and quality-sensitive edits.
+Free downstream models are slower (long answers can take minutes) and less capable than the primary model. **Do not delegate every coding or fix task.** Prefer the primary model for repo-aware implementation, debugging, and quality-sensitive edits.
 
 ## Delegate when
 
@@ -30,14 +30,14 @@ Free downstream models are slower (often 3–4 minutes) and less capable than th
 
 | Intent | Use for | Auto-route chain (first → fallbacks) |
 |--------|---------|--------------------------------------|
-| `coding` | Code/snippets/algorithms | GPT-OSS 120B → Nemotron Ultra 550B → Super 120B |
-| `reasoning` | Analysis, trade-offs, math | Nemotron Ultra 550B → Super 120B → GPT-OSS 120B |
+| `coding` | Code/snippets/algorithms | GPT-OSS 120B → Nemotron Ultra 550B → Inkling 2 Small |
+| `reasoning` | Analysis, trade-offs, math | Nemotron Ultra 550B → Inkling 2 Small → GPT-OSS 120B |
 
 - **Default:** omit `specific_model` — let the gateway auto-route.
 - **Call `list_routing`** when unsure which models exist, or after provider failures.
 - **Set `specific_model` only when needed**, using an ID from `list_routing`:
   - Faster coding: `openai/gpt-oss-120b`
-  - Balanced NVIDIA: `nvidia/nemotron-3-super-120b-a12b`
+  - Balanced NVIDIA: `thinkingmachines/inkling-2-small`
   - Hard reasoning: `nvidia/nemotron-3-ultra-550b-a55b`
   - Retry after a bad/failed auto-route with a different listed model
 - **Never invent model IDs.**
